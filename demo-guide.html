@@ -94,7 +94,7 @@ const CONFIG = {
   "pageTitle": "DPRO 宿泊施設 LINE｜公開操作デモ・画面一覧",
   "heroCopy": "予約確認・到着案内から、当日運営、清掃、問い合わせ、忘れ物対応まで。予約サイトの先にある「予約後の宿泊運営」を一つにつなぐ流れを実画面で確認できます。",
   "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-stay.html",
-  "primaryDemoUrl": "index.html?demo=1",
+  "primaryDemoUrl": "owner-demo.html?role=guest",
   "notice": "公開デモでは実在する宿泊者名、電話番号、予約番号、宿泊日程、部屋情報、鍵番号などを入力しないでください。必ず架空情報・デモデータだけで操作してください。",
   "screenIntro": "最初に01を確認し、その後おすすめ順に進むと、実在する画面だけで業務のつながりを短時間で確認できます。",
   "journeyIntro": "宿泊者の予約確認・到着案内から、滞在案内、スタッフの清掃・問い合わせ、オーナーの忘れ物・施設管理までを順番に確認します。",
@@ -106,7 +106,7 @@ const CONFIG = {
     },
     {
       "label": "デモについて",
-      "text": "管理画面はデモ用の認証情報を自動設定 / 架空データのみ"
+      "text": "管理コード1234 / 架空データのみ"
     },
     {
       "label": "画面構成",
@@ -124,7 +124,7 @@ const CONFIG = {
         "宿泊前サポート"
       ],
       "note": "DEMO01。実在の予約番号・電話番号は使わず、デモ用情報だけで確認します。",
-      "url": "index.html?demo=1",
+      "url": "owner-demo.html?role=guest",
       "cta": "予約確認・到着案内を体験",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-stay.html"
     },
@@ -138,7 +138,7 @@ const CONFIG = {
         "Wi-Fi・ルール"
       ],
       "note": "demo=1 ではデモ予約情報が自動入力されます。実在宿泊者情報は入力しないでください。",
-      "url": "member.html?demo=1",
+      "url": "owner-demo.html?role=member",
       "cta": "宿泊者ページを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-stay.html"
     },
@@ -151,8 +151,8 @@ const CONFIG = {
         "問い合わせ",
         "忘れ物"
       ],
-      "note": "デモURLではデモ用の認証情報を自動設定し、営業デモを初期化できます。",
-      "url": "staff.html?demo=1",
+      "note": "管理コード1234。画面切替・再読み込みで模擬データを初期化します。",
+      "url": "owner-demo.html?role=staff",
       "cta": "スタッフ業務を開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-stay.html"
     },
@@ -165,8 +165,8 @@ const CONFIG = {
         "予約・清掃",
         "施設設定"
       ],
-      "note": "04の忘れ物対応と05の施設管理は同じオーナーPC内で確認します。デモ用の認証情報は自動設定されます。",
-      "url": "owner.html?demo=1&v=STAY-11",
+      "note": "04の忘れ物対応と05の施設管理は同じオーナーPC内で確認します。管理コードは1234です。",
+      "url": "owner-demo.html?role=owner",
       "cta": "施設管理を開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-stay.html"
     }
@@ -232,7 +232,7 @@ document.getElementById("flowGrid").innerHTML = CONFIG.journey.map(x => `
   </div>
 `).join("");
 </script>
-<script src="dpro-tutorial.js" data-dpro-tutorial="stay-v1-1"></script>
+
 
 <div data-dpro-chat-b-owner-return hidden style="position:fixed;right:12px;bottom:12px;z-index:10001">
   <a href="owner.html" style="display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 13px;border:1px solid rgba(0,0,0,.12);border-radius:999px;background:#fff;color:#174f46;text-decoration:none;font-weight:900;box-shadow:0 8px 24px rgba(0,0,0,.12)">オーナーPCへ戻る</a>
