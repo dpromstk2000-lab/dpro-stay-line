@@ -1,0 +1,97 @@
+name: STAY R13C isolated support QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [stay-r13c-qa, main]
+    paths:
+      - '*.html'
+      - 'stay-support*'
+      - '.github/workflows/stay-r13c-support-qa.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright PyMuPDF
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Isolated browser QA (no deployment)
+        run: |
+          cat > /tmp/stay_r13c_qa.py <<'PYQA'
+          import json, pathlib, subprocess, sys, re, base64, threading, mimetypes
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          from functools import partial
+          from playwright.sync_api import sync_playwright
+          import fitz
+          root=pathlib.Path('.').resolve(); evidence=root/'qa-evidence';evidence.mkdir(exist_ok=True)
+          results=[]; errors=[]; blocked=[]; writes=[]
+          def check(name,fn):
+           try: fn();results.append((name,'PASS',''))
+           except Exception as e: results.append((name,'FAIL',str(e)[:800]))
+          def ensure(c,m):
+           if not c: raise AssertionError(m)
+          server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root)));threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}/'
+          roles=json.loads((root/'stay-support-data.js').read_text().split('=',1)[1].strip().rstrip(';'))
+          with sync_playwright() as p:
+           browser=p.chromium.launch(headless=True,args=['--no-sandbox']);
+           def context(w):
+            c=browser.new_context(viewport={'width':w,'height':900},has_touch=w<=390)
+            def route(r):
+             if r.request.method not in ('GET','HEAD'): writes.append(r.request.method);r.abort();return
+             if r.request.url.startswith(base):r.continue_();return
+             blocked.append(r.request.url.split('?')[0]);r.abort()
+            c.route('**/*',route);c.on('page',lambda pg:pg.on('pageerror',lambda e:errors.append(str(e))));return c
+           def ready(pg,k,w):
+            pg.goto(base+'owner-demo.html?role='+k,wait_until='domcontentloaded');f=pg.frame_locator('#stayFrame');entry=f.locator('#stay-r13-entry');entry.wait_for(state='attached',timeout=6000)
+            if k in ('owner','ipad','staff','requests') and not entry.is_visible():
+             ids={'owner':('#adminCode','#loginBtn'),'ipad':('#adminCodeInput','#loginButton'),'staff':('#adminCode','#loginBtn'),'requests':('#adminCode','#loginBtn')}[k]
+             if f.locator(ids[0]).is_visible():f.locator(ids[0]).fill('1234');f.locator(ids[1]).click()
+            if k=='member' and not entry.is_visible():
+             f.locator('#reservationNumber').fill('STAY-DEMO-002');f.locator('#phone').fill('090-9999-2222');f.locator('#authButton').click()
+            if k=='owner' and w<=1160:
+             if f.locator('#menuBtn').is_visible():f.locator('#menuBtn').click()
+            entry.wait_for(state='visible',timeout=6000);return f,entry
+           def demo(k,w):
+            c=context(w);pg=c.new_page();pg.set_default_timeout(5000)
+            try:
+             f,e=ready(pg,k,w);ensure(e.count()==1,'support entry count');ensure(f.locator('#dproTutLauncher').count()==0,'old launcher');e.click();dlg=pg.locator('.stay-r13-dialog');dlg.wait_for();ensure(dlg.locator('.stay-r13-card').count()==3,'three cards');ensure(dlg.evaluate('(e)=>e.getBoundingClientRect().width<=innerWidth && e.getBoundingClientRect().height<=innerHeight'),'dialog bounds');cols=dlg.locator('.stay-r13-grid').evaluate('(e)=>getComputedStyle(e).gridTemplateColumns.split(" ").length');ensure(cols==(1 if w<=650 else 3),'grid columns');pg.screenshot(path=str(evidence/f'{k}-popup-{w}.png'));pg.keyboard.press('Escape');ensure(dlg.count()==0,'esc close');
+             for color,file in [('blue','stay-operation-guide-r11.html'),('yellow','stay-support-print.html')]:
+              e.click();
+              with c.expect_page(timeout=5000) as pop:pg.locator('.stay-r13-card.'+color).click()
+              tab=pop.value;tab.wait_for_load_state('domcontentloaded');ensure(file+'?role='+k in tab.url,'role-specific separate tab');tab.close();ensure(dlg.count()==0,'dialog closes');
+             e.click();pg.locator('.stay-r13-card.green').click();t=f.locator('.stay-r13-tut');t.wait_for();
+             for i in range(len(roles[k]['items'])):
+              pg.wait_for_timeout(450);ensure(t.locator('.stay-r13-count').inner_text()==f'{i+1} / {len(roles[k]["items"])}','step counter');h=f.locator('.stay-r13-highlight');ensure(h.count()==1 and h.is_visible(),'visible target '+roles[k]['items'][i]['title']);a=h.bounding_box();b=t.bounding_box();ensure(a and b,'target/card boxes');overlap=max(0,min(a['x']+a['width'],b['x']+b['width'])-max(a['x'],b['x']))*max(0,min(a['y']+a['height'],b['y']+b['height'])-max(a['y'],b['y']));ensure(overlap<=1,'target overlap');ensure(b['x']>=0 and b['x']+b['width']<=w+1 and b['y']>=0 and b['y']+b['height']<=901,'tutorial bounds');t.locator('.stay-r13-next').click()
+             t.wait_for(state='detached');
+            finally:c.close()
+           for w in [1440,768,390,320]:
+            for k in list(roles)[:-1]:check(f'DEMO {k} {w}px popup/tabs/tutorial',lambda k=k,w=w:demo(k,w))
+           for k,v in roles.items():
+            def docs(k=k,v=v):
+             c=context(1440);pg=c.new_page()
+             try:
+              pg.goto(base+'stay-operation-guide-r11.html?role='+k);ensure(pg.locator('#roles button[aria-pressed=true]').inner_text().startswith(v['label']),'initial role');ensure(pg.locator('#toc button').count()==len(v['items'])+1,'all guide items');
+              for i in range(len(v['items'])+1):pg.locator('#toc button').nth(i).click();ensure(pg.locator('#detail h2').inner_text()==(v['items'][i]['title'] if i<len(v['items']) else '困ったとき・FAQ'),'guide title')
+              pg.goto(base+'stay-support-print.html?role='+k);pg.evaluate('window.printCalls=0;window.print=()=>window.printCalls++')
+              for fmt in ['quick','detail']:
+               pg.locator('#'+fmt).click();pg.locator('#printNow').click();ensure(pg.evaluate('window.printCalls')==(1 if fmt=='quick' else 2),'print call');f=evidence/f'{k}-{fmt}.pdf';pg.pdf(path=str(f),prefer_css_page_size=True,print_background=True);doc=fitz.open(f);ensure(len(doc)==1 if fmt=='quick' else len(doc)>=1,'quick one page');ensure(all(abs(p.rect.width-595)<3 and abs(p.rect.height-842)<3 for p in doc),'A4');txt=''.join(p.get_text() for p in doc).replace(' ','').replace('\n','');ensure(all(it['title'].replace(' ','') in txt for it in v['items']),'all print headings');doc.close()
+             finally:c.close()
+            check('Guide/print '+k,docs)
+           browser.close()
+          check('No external business write',lambda:ensure(not writes,str(writes)));check('No JavaScript page errors',lambda:ensure(not errors,str(errors)))
+          (evidence/'qa.json').write_text(json.dumps(dict(results=results,blocked_count=len(blocked),writes=writes,errors=errors),ensure_ascii=False,indent=2));print(json.dumps(results,ensure_ascii=False,indent=2));print('PASS',sum(x[1]=='PASS' for x in results),'/',len(results));sys.exit(1 if any(x[1]=='FAIL' for x in results) else 0)
+          PYQA
+          python /tmp/stay_r13c_qa.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stay-r13c-qa-evidence
+          path: qa-evidence/
+          if-no-files-found: warn
